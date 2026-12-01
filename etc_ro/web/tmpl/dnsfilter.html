@@ -1,0 +1,39 @@
+<style>
+    .d {padding-top: 15px;}
+    .d label {display: inline-block;margin-right: 15px;user-select: none;}
+    .d label input {margin: 0 4px 0 0;vertical-align: middle;}
+    .d .row {padding-bottom: 10px;}
+    .d .lists {display: flex;flex-wrap: wrap;gap: 15px;}
+    .d .lists div {flex: 1;min-width: 240px;}
+    .d textarea {width: 100%;height: 180px;box-sizing: border-box;font-family: monospace;resize: vertical;}
+    .d textarea:focus, .d input:focus {box-shadow: none;}
+    .d small {color: #888;}
+    #dns-status {font-weight: bold;}
+</style>
+<div class="d">
+    <div class="row">状态：<span id="dns-status">读取中...</span></div>
+    <div class="row">
+        <label><input type="checkbox" id="dns-enabled">启用DNS过滤</label>
+        <label><input type="radio" name="dns-mode" value="black" checked>黑名单模式</label>
+        <label><input type="radio" name="dns-mode" value="white">白名单模式</label>
+    </div>
+    <div class="row">
+        上游DNS <input type="text" id="dns-upstream" placeholder="223.5.5.5 223.6.6.6" style="width: 220px;margin: 0;">
+        <small>空格分隔</small>
+    </div>
+    <div class="lists">
+        <div>
+            <div>黑名单 <small id="dns-black-tip"></small></div>
+            <textarea id="dns-black" spellcheck="false" placeholder="每行一个域名，自动包含所有子域名&#10;例：ads.example.com"></textarea>
+        </div>
+        <div>
+            <div>白名单 <small id="dns-white-tip"></small></div>
+            <textarea id="dns-white" spellcheck="false" placeholder="每行一个域名，自动包含所有子域名&#10;例：example.com"></textarea>
+        </div>
+    </div>
+    <div class="row">
+        <small>支持直接粘贴hosts格式（0.0.0.0 域名）、adblock格式（||域名^）和网址，保存时自动整理。域名越具体越优先。</small>
+    </div>
+    <button onclick="savedns();">保存并应用</button>
+    <button onclick="refreshdns();">刷新</button>
+</div>

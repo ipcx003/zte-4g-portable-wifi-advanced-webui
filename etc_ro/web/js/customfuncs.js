@@ -112,3 +112,79 @@ window.setDefaultBand = async () => {
     await resetmodem();
     refreshband();
 };
+// DNS黑白名单，后端是/opt/myconf/dnsfilter.sh，面板是./tmpl/dnsfilter.html
+const DNSSH = '/opt/myconf/dnsfilter.sh';
+const dnsContainer = document.getElementById('dns-container');
+const dnsButton = document.getElementById('dns-btn');
+const dnsEl = id => document.getElementById(id);
+// 把hosts、adblock、网址等格式整理成纯域名，返回{list: 去重后的域名数组, bad: 无法识别的行}
+window.parseDomains = (text) => {
+    const set = new Set(), bad = [];
+    for (const raw of text.split('\n')) {
+        let s = raw.trim().toLowerCase();
+        if (s[0] === '!') continue;
+        s = s.replace(/#.*$/, '').trim();
+        if (!s) continue;
+        const t = s.split(/\s+/);
+        if (t.length === 2 && /^[\da-f.:]+$/.test(t[0])) s = t[1];
+        else if (t.length > 1) {bad.push(raw.trim());continue;}
+        s = s.replace(/^\|\|/, '').replace(/\^.*$/, '').replace(/^[a-z]+:\/\//, '').replace(/[\/?].*$/, '').replace(/:\d+$/, '').replace(/^(\*\.)+/, '').replace(/^\.+|\.+$/g, '');
+        try {if (/[^\x00-\x7f]/.test(s)) s = new URL('http://' + s).hostname;} catch (e) {}
+        if (/^[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$/.test(s) && !/^[\d.]+$/.test(s)) set.add(s); else bad.push(raw.trim());
+    }
+    return {list: [...set].sort(), bad};
+};
+const renderdns = (res) => {
+    const start = res ? res.lastIndexOf('@@DNSFILTER@@') : -1;
+    if (start < 0) {dnsEl('dns-status').textContent = `读取失败，请确认已推送${DNSSH}并chmod 755`;return false;}
+    const body = res.slice(start);
+    const part = (from, to) => body.slice(body.indexOf(from) + from.length, body.indexOf(to)).trim();
+    const st = {};
+    for (const line of part('@@DNSFILTER@@', '@@BLACK@@').split('\n')) {
+        const i = line.indexOf('=');
+        if (i > 0) st[line.slice(0, i)] = line.slice(i + 1);
+    }
+    dnsEl('dns-enabled').checked = st.enabled === '1';
+    dnsEl('dns-upstream').value = st.upstream || '';
+    for (const r of document.getElementsByName('dns-mode')) r.checked = r.value === (st.mode || 'black');
+    dnsEl('dns-black').value = part('@@BLACK@@', '@@WHITE@@');
+    dnsEl('dns-white').value = part('@@WHITE@@', '@@END@@');
+    dnsEl('dns-black-tip').textContent = `${st.black || 0}条` + (st.mode === 'white' ? '（白名单域名下要拦截的子域名）' : '（拦截）');
+    dnsEl('dns-white-tip').textContent = `${st.white || 0}条` + (st.mode === 'white' ? '（只放行这些）' : '（黑名单域名下要放行的子域名）');
+    const status = dnsEl('dns-status');
+    if (st.enabled !== '1') {status.textContent = '未启用';status.style.color = '';}
+    else if (st.running === '1' && st.rules === '1') {status.textContent = `运行中（${st.mode === 'white' ? '白名单模式' : '黑名单模式'}）`;status.style.color = 'green';}
+    else {status.textContent = `异常：${st.running === '1' ? '' : 'dnsmasq未运行 '}${st.rules === '1' ? '' : 'iptables规则未生效'}`;status.style.color = 'red';}
+    return true;
+};
+window.refreshdns = async () => renderdns(await evalcmd(`${DNSSH} dump`));
+window.showdns = async () => {
+    if (dnsContainer.dataset.loaded) {
+        const isHidden = dnsContainer.style.display === 'none';
+        dnsContainer.style.display = isHidden ? 'block' : 'none';
+        dnsButton.textContent = isHidden ? '收起DNS' : 'DNS过滤';
+        if (isHidden) refreshdns();return;
+    }
+    const html = await safeFetch('./tmpl/dnsfilter.html', {}, '获取DNS过滤面板', 'text');
+    dnsContainer.style.display = 'block';
+    if (!html) {dnsContainer.innerHTML = '<span style="color:red;">请检查./tmpl/dnsfilter.html或网络状态。</span>';return;}
+    dnsContainer.innerHTML = html;
+    dnsContainer.dataset.loaded = "1";
+    dnsButton.textContent = '收起DNS';
+    refreshdns();
+};
+window.savedns = async () => {
+    const black = parseDomains(dnsEl('dns-black').value), white = parseDomains(dnsEl('dns-white').value);
+    const bad = black.bad.concat(white.bad);
+    if (bad.length && !confirm(`以下${bad.length}行不是合法域名，将被忽略：\n${bad.slice(0, 10).join('\n')}`)) return;
+    const upstream = dnsEl('dns-upstream').value.trim().split(/[\s,;]+/).filter(Boolean);
+    if (upstream.some(s => !/^(\d{1,3}\.){3}\d{1,3}$/.test(s) && !/^[0-9a-f:]*:[0-9a-f:]*$/i.test(s))) return alert('上游DNS请填IP地址，多个用空格分隔');
+    const enabled = dnsEl('dns-enabled').checked ? 1 : 0;
+    const mode = document.querySelector('input[name="dns-mode"]:checked')?.value === 'white' ? 'white' : 'black';
+    if (enabled && mode === 'white' && !white.list.length) return alert('白名单模式下白名单不能为空，否则所有域名都无法解析');
+    if (enabled && !upstream.length) return alert('请填写上游DNS');
+    showinbox('正在保存DNS过滤设置...');
+    const res = await evalcmd(`${DNSSH} save ${enabled} ${mode} "${upstream.join(' ')}" <<'DNSEOF'\n${black.list.join('\n')}\n@@WHITE@@\n${white.list.join('\n')}\nDNSEOF\n${DNSSH} dump`);
+    if (renderdns(res)) showinbox(`DNS过滤设置已保存，黑名单${black.list.length}条，白名单${white.list.length}条。客户端已有的DNS缓存过期后生效。`);
+    else showinbox(`保存失败：${res || ''}`);
+};

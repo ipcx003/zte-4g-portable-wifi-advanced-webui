@@ -5,3 +5,4 @@ sleep 15
 echo 0 > /sys/class/leds/modem_w_led/brightness
 mount --bind /opt/myconf/resolv.conf /etc/resolv.conf
 killall dnsmasq
+/opt/myconf/dnsfilter.sh start
