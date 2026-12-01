@@ -288,12 +288,12 @@ logger_syslog和logger_stdout是模块掩码，改成0则全部模块的日志�
 logger_syslog_level和logger_stdout_level是级别阈值，消息级别超过阈值才输出，5全关。  
 还有日志不受上面四个变量管，直接和hostapd的90768偏移地址的值比较，消息级别超过这个值才打印，5是error档。  
 ## § DNS黑白名单
-基于设备自带的dnsmasq实现，按域名拦截或放行，局域网里所有设备都生效，不需要在客户端做任何设置。
+基于设备自带的dnsmasq实现，按域名拦截或放行，局域网里所有设备都生效，不需要在客户端做任何设置。  
 ### ➤下载:
-[dnsfilter.sh](./opt/myconf/dnsfilter.sh)
-[dnsfilter.html](./etc_ro/web/tmpl/dnsfilter.html)
-[index.html](./etc_ro/web/index.html)
-[customfuncs.js](./etc_ro/web/js/customfuncs.js)
+[dnsfilter.sh](./opt/myconf/dnsfilter.sh)  
+[dnsfilter.html](./etc_ro/web/tmpl/dnsfilter.html)  
+[index.html](./etc_ro/web/index.html)  
+[customfuncs.js](./etc_ro/web/js/customfuncs.js)  
 ### ➤adb执行：
 ```
 adb shell mount -o remount,rw /
@@ -305,30 +305,30 @@ adb push index.html在你电脑上的位置 /etc_ro/web/index.html
 adb push customfuncs.js在你电脑上的位置 /etc_ro/web/js/customfuncs.js
 adb shell mount -o remount,ro /
 ```
-想开机自启，在/opt/myconf/mods.sh（或/etc/rc）的最后加一行，注意要放在ipv4v6_firewall.sh之后，因为后者会清空iptables：
-/opt/myconf/dnsfilter.sh start
+想开机自启，在/opt/myconf/mods.sh（或/etc/rc）的最后加一行，注意要放在ipv4v6_firewall.sh之后，因为后者会清空iptables：  
+/opt/myconf/dnsfilter.sh start  
 ### ➤使用：
-后台主界面最下面一栏点“DNS过滤”展开面板，勾选启用、选模式、填名单，点“保存并应用”。
-◉黑名单模式：拦截黑名单里的域名，其余正常解析。白名单用来放行黑名单域名下的个别子域名，比如黑名单填`example.com`，白名单填`ok.example.com`。
-◉白名单模式：只有白名单里的域名能解析，其余全部拦截。黑名单用来拦截白名单域名下的个别子域名。
-◉一行一个域名，自动包含所有子域名。可以直接粘贴hosts格式（`0.0.0.0 域名`）、adblock格式（`||域名^`）或网址，保存时js会整理成纯域名并去重，中文域名自动转punycode。
-◉被拦截的域名解析到0.0.0.0。
-◉也可以在命令行操作：
+后台主界面最下面一栏点“DNS过滤”展开面板，勾选启用、选模式、填名单，点“保存并应用”。  
+◉黑名单模式：拦截黑名单里的域名，其余正常解析。白名单用来放行黑名单域名下的个别子域名，比如黑名单填`example.com`，白名单填`ok.example.com`。  
+◉白名单模式：只有白名单里的域名能解析，其余全部拦截。黑名单用来拦截白名单域名下的个别子域名。  
+◉一行一个域名，自动包含所有子域名。可以直接粘贴hosts格式（`0.0.0.0 域名`）、adblock格式（`||域名^`）或网址，保存时js会整理成纯域名并去重，中文域名自动转punycode。  
+◉被拦截的域名解析到0.0.0.0。  
+◉也可以在命令行操作：  
 ```
 dnsfilter.sh enable|disable|restart|status
 dnsfilter.sh add black 域名
 dnsfilter.sh del white 域名
 ```
 ### ➤原理：
-◉另起一个只负责过滤的dnsmasq实例监听5335端口，配置文件由脚本根据名单生成到/tmp/dnsfilter/dnsmasq.conf：黑名单是`address=/域名/0.0.0.0`，白名单是`server=/域名/#`（交给上游DNS正常解析），白名单模式多一行`address=/#/0.0.0.0`。dnsmasq按“域名越具体越优先”匹配，所以两个名单可以互为例外。
-◉用iptables的nat表把br0进来的所有53端口请求DNAT到这个实例，所以不管下发的DNS是什么、客户端有没有手动改DNS都会被过滤，原厂的dnsmasq、nv里的dhcpDns和DNS_proxy都不用动。停用时删掉规则、杀掉实例，一切恢复原样。
-◉zte_mifi切换网络时会`killall -9 dnsmasq`，所以脚本第一次运行时把dnsmasq复制一份为/etc_rw/dnsfilter/dnsfilterd改名运行，避免被误杀。另外有个每30秒检查一次的看门狗，实例被杀或iptables规则被原厂程序清空后会自动恢复。
-◉名单和设置保存在/etc_rw/dnsfilter（可写分区，不需要remount），恢复出厂会清空。
+◉另起一个只负责过滤的dnsmasq实例监听5335端口，配置文件由脚本根据名单生成到/tmp/dnsfilter/dnsmasq.conf：黑名单是`address=/域名/0.0.0.0`，白名单是`server=/域名/#`（交给上游DNS正常解析），白名单模式多一行`address=/#/0.0.0.0`。dnsmasq按“域名越具体越优先”匹配，所以两个名单可以互为例外。  
+◉用iptables的nat表把br0进来的所有53端口请求DNAT到这个实例，所以不管下发的DNS是什么、客户端有没有手动改DNS都会被过滤，原厂的dnsmasq、nv里的dhcpDns和DNS_proxy都不用动。停用时删掉规则、杀掉实例，一切恢复原样。  
+◉zte_mifi切换网络时会`killall -9 dnsmasq`，所以脚本第一次运行时把dnsmasq复制一份为/etc_rw/dnsfilter/dnsfilterd改名运行，避免被误杀。另外有个每30秒检查一次的看门狗，实例被杀或iptables规则被原厂程序清空后会自动恢复。  
+◉名单和设置保存在/etc_rw/dnsfilter（可写分区，不需要remount），恢复出厂会清空。  
 ### ➤备注：
-◉为了防绕过，启用后会拦截DoT（853端口）和IPv6的DNS请求（IPv6没有NAT没法转发，拦掉后客户端会回落到IPv4的DNS）。DoH（浏览器里的“安全DNS”）走443端口拦不了，需要在客户端关掉。
-◉保存后客户端和浏览器已有的DNS缓存过期后才生效。
-◉设备运行内存只有32MB左右，名单建议控制在几千条以内，不要直接导入几十万条的去广告规则。
-◉我只在电脑上用busybox和dnsmasq 2.91测试过脚本和面板，没有真机，设备自带的dnsmasq和iptables如果版本太老、缺少某些功能可能需要适配。面板的状态一栏会显示“dnsmasq未运行”或“iptables规则未生效”，可以执行`dnsfilter.sh restart`看报错。
+◉为了防绕过，启用后会拦截DoT（853端口）和IPv6的DNS请求（IPv6没有NAT没法转发，拦掉后客户端会回落到IPv4的DNS）。DoH（浏览器里的“安全DNS”）走443端口拦不了，需要在客户端关掉。  
+◉保存后客户端和浏览器已有的DNS缓存过期后才生效。  
+◉设备运行内存只有32MB左右，名单建议控制在几千条以内，不要直接导入几十万条的去广告规则。  
+◉我只在电脑上用busybox和dnsmasq 2.91测试过脚本和面板，没有真机，设备自带的dnsmasq和iptables如果版本太老、缺少某些功能可能需要适配。面板的状态一栏会显示“dnsmasq未运行”或“iptables规则未生效”，可以执行`dnsfilter.sh restart`看报错。  
 ## § 编译的其他应用  
 除了at外，我还编译了一些实用的工具。详情见https://github.com/riuzenn/zte-4g-portable-wifi-gcc-and-dynamically-linked-binaries  
 ### ◉简单介绍一下dropbear  
